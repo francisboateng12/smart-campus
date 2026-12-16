@@ -9,23 +9,91 @@ use PHPMailer\PHPMailer\PHPMailer;
 final class Mailer
 {
     /**
-     * Sends an HTML email via configured SMTP (PHPMailer).
-     * Falls back to local storage/logs/mail_outbox.log when MAIL_LOG_FALLBACK=true in development
-     * so offline local testing remains verifiable without blocking authentication.
+     * Sends an HTML email via:
+     *  1. HTTPS Email API (Brevo / Resend / SendGrid over port 443 — works on Railway/cloud hosts that block SMTP ports)
+     *  2. Configured SMTP via PHPMailer (Gmail, Mailpit, institutional SMTP)
+     *  3. Optional development log fallback (only in non-production unless MAIL_LOG_FALLBACK=true)
      *
      * @return array{sent: bool, transport: string, error?: string}
      */
     public static function send(string $toEmail, string $toName, string $subject, string $htmlBody, string $plainText = ''): array
     {
+        $fromEmail = env('SMTP_FROM_EMAIL', 'noreply@scms.edu');
+        $fromName = env('SMTP_FROM_NAME', 'SCMS Campus Security');
+        $textBody = $plainText !== '' ? $plainText : strip_tags($htmlBody);
+
+        $errors = [];
+
+        // 1A. Brevo HTTPS Email API (port 443)
+        $brevoKey = env('BREVO_API_KEY', '');
+        if ($brevoKey !== '') {
+            $res = self::postJson(
+                'https://api.brevo.com/v3/smtp/email',
+                ['api-key: ' . $brevoKey],
+                [
+                    'sender' => ['name' => $fromName, 'email' => $fromEmail],
+                    'to' => [['email' => $toEmail, 'name' => $toName]],
+                    'subject' => $subject,
+                    'htmlContent' => $htmlBody,
+                    'textContent' => $textBody,
+                ]
+            );
+            if ($res['ok']) {
+                return ['sent' => true, 'transport' => 'brevo_api'];
+            }
+            $errors[] = 'Brevo API: ' . $res['error'];
+        }
+
+        // 1B. Resend HTTPS Email API (port 443)
+        $resendKey = env('RESEND_API_KEY', '');
+        if ($resendKey !== '') {
+            $res = self::postJson(
+                'https://api.resend.com/emails',
+                ['Authorization: Bearer ' . $resendKey],
+                [
+                    'from' => "{$fromName} <{$fromEmail}>",
+                    'to' => [$toEmail],
+                    'subject' => $subject,
+                    'html' => $htmlBody,
+                    'text' => $textBody,
+                ]
+            );
+            if ($res['ok']) {
+                return ['sent' => true, 'transport' => 'resend_api'];
+            }
+            $errors[] = 'Resend API: ' . $res['error'];
+        }
+
+        // 1C. SendGrid HTTPS Email API (port 443)
+        $sendgridKey = env('SENDGRID_API_KEY', '');
+        if ($sendgridKey !== '') {
+            $res = self::postJson(
+                'https://api.sendgrid.com/v3/mail/send',
+                ['Authorization: Bearer ' . $sendgridKey],
+                [
+                    'personalizations' => [[
+                        'to' => [['email' => $toEmail, 'name' => $toName]],
+                    ]],
+                    'from' => ['email' => $fromEmail, 'name' => $fromName],
+                    'subject' => $subject,
+                    'content' => [
+                        ['type' => 'text/plain', 'value' => $textBody],
+                        ['type' => 'text/html', 'value' => $htmlBody],
+                    ],
+                ]
+            );
+            if ($res['ok']) {
+                return ['sent' => true, 'transport' => 'sendgrid_api'];
+            }
+            $errors[] = 'SendGrid API: ' . $res['error'];
+        }
+
+        // 2. PHPMailer SMTP
         $host = env('SMTP_HOST', '');
         $port = envInt('SMTP_PORT', 587);
         $secure = strtolower(env('SMTP_SECURE', 'tls'));
         $user = env('SMTP_USER', '');
         $pass = env('SMTP_PASS', '');
-        $fromEmail = env('SMTP_FROM_EMAIL', 'noreply@scms.edu');
-        $fromName = env('SMTP_FROM_NAME', 'SCMS Campus Security');
-
-        $smtpError = null;
 
         if ($host !== '') {
             try {
@@ -58,18 +126,21 @@ final class Mailer
                 $mail->isHTML(true);
                 $mail->Subject = $subject;
                 $mail->Body = $htmlBody;
-                $mail->AltBody = $plainText !== '' ? $plainText : strip_tags($htmlBody);
+                $mail->AltBody = $textBody;
 
                 if ($mail->send()) {
                     return ['sent' => true, 'transport' => 'smtp'];
                 }
             } catch (MailerException|\Throwable $e) {
-                $smtpError = $e->getMessage();
-                error_log('SCMS SMTP send error: ' . $smtpError);
+                $errors[] = 'SMTP: ' . $e->getMessage();
+                error_log('SCMS SMTP send error: ' . $e->getMessage());
             }
         }
 
-        if (envBool('MAIL_LOG_FALLBACK', true)) {
+        // 3. Development log fallback
+        $isProd = strtolower(env('APP_ENV', 'production')) === 'production';
+        $allowFallback = envBool('MAIL_LOG_FALLBACK', !$isProd);
+        if ($allowFallback) {
             $logDir = SCMS_ROOT . '/storage/logs';
             if (!is_dir($logDir)) {
                 mkdir($logDir, 0755, true);
@@ -80,22 +151,71 @@ final class Mailer
                 $toName,
                 $toEmail,
                 $subject,
-                $plainText !== '' ? $plainText : strip_tags($htmlBody),
+                $textBody,
                 str_repeat('-', 70)
             );
             file_put_contents($logDir . '/mail_outbox.log', $entry, FILE_APPEND | LOCK_EX);
             return [
                 'sent' => true,
                 'transport' => 'dev_log_fallback',
-                'error' => $smtpError ?? 'SMTP server unavailable; recorded in local mail_outbox.log',
+                'error' => implode(' | ', $errors) ?: 'Recorded in local mail_outbox.log',
             ];
         }
 
         return [
             'sent' => false,
             'transport' => 'none',
-            'error' => $smtpError ?? 'SMTP is not configured.',
+            'error' => implode(' | ', $errors) ?: 'No email transport configured.',
         ];
+    }
+
+    /**
+     * @return array{ok: bool, error: string}
+     */
+    private static function postJson(string $url, array $headers, array $payload): array
+    {
+        $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $allHeaders = array_merge(['Content-Type: application/json', 'Accept: application/json'], $headers);
+
+        if (function_exists('curl_init')) {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_POST => true,
+                CURLOPT_POSTFIELDS => $json,
+                CURLOPT_HTTPHEADER => $allHeaders,
+                CURLOPT_TIMEOUT => 12,
+            ]);
+            $resp = curl_exec($ch);
+            $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $curlErr = curl_error($ch);
+            curl_close($ch);
+
+            if ($resp !== false && $code >= 200 && $code < 300) {
+                return ['ok' => true, 'error' => ''];
+            }
+            $errMsg = $curlErr !== '' ? $curlErr : "HTTP {$code}: " . substr((string) $resp, 0, 200);
+            error_log('SCMS Email API error: ' . $errMsg);
+            return ['ok' => false, 'error' => $errMsg];
+        }
+
+        $ctx = stream_context_create([
+            'http' => [
+                'method' => 'POST',
+                'header' => implode("\r\n", $allHeaders) . "\r\n",
+                'content' => (string) $json,
+                'timeout' => 12,
+                'ignore_errors' => true,
+            ],
+        ]);
+        $resp = @file_get_contents($url, false, $ctx);
+        $statusLine = $http_response_header[0] ?? '';
+        if (preg_match('/\s(2\d\d)\s/', $statusLine)) {
+            return ['ok' => true, 'error' => ''];
+        }
+        $errMsg = ($statusLine ?: 'HTTP request failed') . ' ' . substr((string) $resp, 0, 200);
+        error_log('SCMS Email API error: ' . $errMsg);
+        return ['ok' => false, 'error' => $errMsg];
     }
 
     public static function sendTwoFactorCode(string $toEmail, string $toName, string $code, int $expiryMinutes = 10): array
