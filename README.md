@@ -118,3 +118,22 @@ C:\xampp\php\php.exe C:\xampp\htdocs\smart-campus\database\seed.php
 ```powershell
 C:\xampp\php\php.exe C:\xampp\htdocs\smart-campus\tests\run_tests.php
 ```
+
+---
+
+## Deploying Online Directly from GitHub (Docker / Railway / Render)
+
+This repository includes a production `Dockerfile`, `docker/entrypoint.sh`, and idempotent `database/init.php`:
+1. **Railway (Recommended — includes PHP Docker + MySQL + HTTPS)**:
+   - Create a project on Railway -> **Deploy from GitHub repo** -> select `francisboateng12/smart-campus`.
+   - Click **+ New -> Database -> Add MySQL** (the container automatically reads Railway's `MYSQLHOST`, `MYSQLPORT`, `MYSQLDATABASE`, `MYSQLUSER`, `MYSQLPASSWORD` variables and auto-imports `schema.sql` + `seed.php`).
+   - Set environment variables in Railway:
+     - `APP_ENV=production`
+     - `APP_URL=https://<your-railway-domain>.up.railway.app`
+     - `PASSWORD_PEPPER=<64-char-hex>`
+     - `APP_KEY=<64-char-hex>`
+     - `ADMIN_EMAIL=francisboateng2004@icloud.com`
+     - `ADMIN_INITIAL_PASSWORD=<strong-password>`
+     - `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM_EMAIL`
+2. **Render + Free Cloud MySQL (e.g., Aiven / TiDB Cloud)**:
+   - Create a free MySQL database on Aiven or TiDB Cloud, then create a **Web Service** on Render connected to `francisboateng12/smart-campus` (Docker runtime) and set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` plus the security and SMTP variables above.
