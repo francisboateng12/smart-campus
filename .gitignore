@@ -1,0 +1,6 @@
+.env
+storage/logs/*.log
+assets/uploads/avatars/*
+!assets/uploads/avatars/.gitkeep
+assets/uploads/materials/*
+!assets/uploads/materials/.gitkeep
