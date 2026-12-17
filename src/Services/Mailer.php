@@ -47,11 +47,12 @@ final class Mailer
         // 1B. Resend HTTPS Email API (port 443)
         $resendKey = env('RESEND_API_KEY', '');
         if ($resendKey !== '') {
+            $resendFrom = env('RESEND_FROM_EMAIL', $fromEmail);
             $res = self::postJson(
                 'https://api.resend.com/emails',
                 ['Authorization: Bearer ' . $resendKey],
                 [
-                    'from' => "{$fromName} <{$fromEmail}>",
+                    'from' => "{$fromName} <{$resendFrom}>",
                     'to' => [$toEmail],
                     'subject' => $subject,
                     'html' => $htmlBody,
