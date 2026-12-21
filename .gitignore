@@ -1,5 +1,6 @@
 .env
 storage/logs/*.log
+*.docx
 assets/uploads/avatars/*
 !assets/uploads/avatars/.gitkeep
 assets/uploads/materials/*

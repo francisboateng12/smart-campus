@@ -1,0 +1,26 @@
+{
+  "functions": {
+    "api/*.php": {
+      "runtime": "vercel-php@0.9.0",
+      "includeFiles": "{admin,api,config,database,includes,lecturer,src,student,vendor}/**,*.php"
+    }
+  },
+  "routes": [
+    {
+      "src": "/assets/(.*\\.(?:css|js|png|jpg|jpeg|webp|svg|ico|woff2?))$",
+      "dest": "/assets/$1"
+    },
+    {
+      "src": "/(config|database|src|storage|includes|tests|vendor|docker)(/.*)?$",
+      "status": 403
+    },
+    {
+      "src": "/api/(webauthn|notifications)\\.php$",
+      "dest": "/api/$1.php"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "/api/index.php"
+    }
+  ]
+}

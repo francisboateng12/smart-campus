@@ -29,6 +29,11 @@ function appBasePath(): string
         return $basePath;
     }
 
+    if (env('VERCEL', '') !== '') {
+        $basePath = '';
+        return $basePath;
+    }
+
     $docRoot = str_replace('\\', '/', realpath($_SERVER['DOCUMENT_ROOT'] ?? '') ?: '');
     $appRoot = str_replace('\\', '/', realpath(SCMS_ROOT) ?: SCMS_ROOT);
 

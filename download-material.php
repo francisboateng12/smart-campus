@@ -63,7 +63,27 @@ if (!$authorized) {
     exit('You are not authorized to download this course material.');
 }
 
-$safeBasename = basename((string) $material['stored_filename']);
+$rawStored = (string) $material['stored_filename'];
+if (str_starts_with($rawStored, 'db:')) {
+    $fileKey = substr($rawStored, 3);
+    $fStmt = $pdo->prepare('SELECT content, file_size FROM stored_files WHERE file_key = ? AND category = "material" LIMIT 1');
+    $fStmt->execute([$fileKey]);
+    $dbFile = $fStmt->fetch();
+    if (!$dbFile) {
+        http_response_code(404);
+        exit('Material file missing in database.');
+    }
+    $pdo->prepare('UPDATE course_materials SET download_count = download_count + 1 WHERE id = ?')->execute([$materialId]);
+    header('Content-Description: File Transfer');
+    header('Content-Type: ' . $material['mime_type']);
+    header('Content-Disposition: attachment; filename="' . str_replace('"', '', basename((string) $material['original_filename'])) . '"');
+    header('Content-Length: ' . (int) $dbFile['file_size']);
+    header('X-Content-Type-Options: nosniff');
+    echo $dbFile['content'];
+    exit;
+}
+
+$safeBasename = basename($rawStored);
 $filePath = SCMS_ROOT . '/assets/uploads/materials/' . $safeBasename;
 if (!is_file($filePath)) {
     http_response_code(404);

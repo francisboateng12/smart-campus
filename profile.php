@@ -51,16 +51,32 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             Session::setFlash('danger', $check['error'] ?? 'Invalid image upload.');
         } else {
             $newFilename = 'avatar_' . (int) $user['id'] . '_' . bin2hex(random_bytes(8)) . '.' . $check['ext'];
-            $destPath = SCMS_ROOT . '/assets/uploads/avatars/' . $newFilename;
-            if (move_uploaded_file($_FILES['avatar']['tmp_name'], $destPath)) {
-                if (!empty($user['avatar_path'])) {
+            $uploadDir = SCMS_ROOT . '/assets/uploads/avatars';
+            $destPath = $uploadDir . '/' . $newFilename;
+            $savedRelPath = null;
+
+            if (is_dir($uploadDir) && is_writable($uploadDir) && @move_uploaded_file($_FILES['avatar']['tmp_name'], $destPath)) {
+                $savedRelPath = 'assets/uploads/avatars/' . $newFilename;
+            } else {
+                $bin = file_get_contents($_FILES['avatar']['tmp_name']);
+                if ($bin !== false) {
+                    $fileKey = bin2hex(random_bytes(16));
+                    $pdo->prepare(
+                        'INSERT INTO stored_files (file_key, category, original_name, mime_type, file_size, content)
+                         VALUES (?, "avatar", ?, ?, ?, ?)'
+                    )->execute([$fileKey, $newFilename, $check['mime'], $check['size'], $bin]);
+                    $savedRelPath = 'file.php?k=' . $fileKey;
+                }
+            }
+
+            if ($savedRelPath !== null) {
+                if (!empty($user['avatar_path']) && !str_starts_with((string) $user['avatar_path'], 'file.php')) {
                     $oldPath = SCMS_ROOT . '/' . ltrim((string) $user['avatar_path'], '/');
                     if (is_file($oldPath)) {
                         @unlink($oldPath);
                     }
                 }
-                $relPath = 'assets/uploads/avatars/' . $newFilename;
-                $pdo->prepare('UPDATE users SET avatar_path = ? WHERE id = ?')->execute([$relPath, (int) $user['id']]);
+                $pdo->prepare('UPDATE users SET avatar_path = ? WHERE id = ?')->execute([$savedRelPath, (int) $user['id']]);
                 AuditLogger::logAudit($pdo, (int) $user['id'], (string) $user['role'], 'profile.avatar_updated', 'user', (string) $user['id'], 'Uploaded new profile picture.', 'info');
                 Session::setFlash('success', 'Profile picture updated successfully.');
             } else {

@@ -30,6 +30,12 @@ final class Session
         ini_set('session.use_only_cookies', '1');
         ini_set('session.cookie_httponly', '1');
 
+        $maxIdle = envInt('SESSION_LIFETIME_SECONDS', 1800);
+        if (env('VERCEL', '') !== '' || envBool('DB_SESSIONS', false)) {
+            $handler = new DbSessionHandler(\SCMS\Config\Database::connection(), $maxIdle);
+            session_set_save_handler($handler, true);
+        }
+
         session_name('SCMSSESSID');
         session_set_cookie_params([
             'lifetime' => 0,

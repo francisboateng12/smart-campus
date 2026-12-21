@@ -426,4 +426,27 @@ CREATE TABLE IF NOT EXISTS `role_permissions` (
     UNIQUE KEY `uq_role_perm` (`role`, `permission_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 20. Serverless PHP Sessions (for Vercel / stateless cloud deployments)
+CREATE TABLE IF NOT EXISTS `php_sessions` (
+    `id` VARCHAR(128) NOT NULL,
+    `data` MEDIUMBLOB NOT NULL,
+    `last_activity` INT UNSIGNED NOT NULL,
+    PRIMARY KEY (`id`),
+    KEY `idx_php_sessions_activity` (`last_activity`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 21. Database Binary Storage Fallback (for read-only serverless filesystems)
+CREATE TABLE IF NOT EXISTS `stored_files` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `file_key` VARCHAR(64) NOT NULL,
+    `category` ENUM('avatar', 'material') NOT NULL,
+    `original_name` VARCHAR(255) NOT NULL,
+    `mime_type` VARCHAR(120) NOT NULL,
+    `file_size` INT UNSIGNED NOT NULL,
+    `content` LONGBLOB NOT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_stored_files_key` (`file_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;

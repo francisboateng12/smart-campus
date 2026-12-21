@@ -56,8 +56,25 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
 
         $storedName = 'mat_' . $courseId . '_' . bin2hex(random_bytes(10)) . '.' . $check['ext'];
-        $destPath = SCMS_ROOT . '/assets/uploads/materials/' . $storedName;
-        if (move_uploaded_file($_FILES['material_file']['tmp_name'], $destPath)) {
+        $uploadDir = SCMS_ROOT . '/assets/uploads/materials';
+        $destPath = $uploadDir . '/' . $storedName;
+        $storedRef = null;
+
+        if (is_dir($uploadDir) && is_writable($uploadDir) && @move_uploaded_file($_FILES['material_file']['tmp_name'], $destPath)) {
+            $storedRef = $storedName;
+        } else {
+            $bin = file_get_contents($_FILES['material_file']['tmp_name']);
+            if ($bin !== false) {
+                $fileKey = bin2hex(random_bytes(16));
+                $pdo->prepare(
+                    'INSERT INTO stored_files (file_key, category, original_name, mime_type, file_size, content)
+                     VALUES (?, "material", ?, ?, ?, ?)'
+                )->execute([$fileKey, Validator::cleanString((string) $_FILES['material_file']['name'], 255), $check['mime'], $check['size'], $bin]);
+                $storedRef = 'db:' . $fileKey;
+            }
+        }
+
+        if ($storedRef !== null) {
             $pdo->prepare(
                 'INSERT INTO course_materials (course_id, uploaded_by, title, description, original_filename, stored_filename, file_size, mime_type)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
@@ -67,7 +84,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $title,
                 $desc ?: null,
                 Validator::cleanString((string) $_FILES['material_file']['name'], 255),
-                $storedName,
+                $storedRef,
                 $check['size'],
                 $check['mime'],
             ]);
@@ -94,7 +111,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $stmt->execute([$matId, $lecturerId]);
         $mat = $stmt->fetch();
         if ($mat) {
-            @unlink(SCMS_ROOT . '/assets/uploads/materials/' . basename((string) $mat['stored_filename']));
+            $stored = (string) $mat['stored_filename'];
+            if (str_starts_with($stored, 'db:')) {
+                $pdo->prepare('DELETE FROM stored_files WHERE file_key = ?')->execute([substr($stored, 3)]);
+            } else {
+                @unlink(SCMS_ROOT . '/assets/uploads/materials/' . basename($stored));
+            }
             $pdo->prepare('DELETE FROM course_materials WHERE id = ?')->execute([$matId]);
             Session::setFlash('success', 'Material deleted.');
         }
