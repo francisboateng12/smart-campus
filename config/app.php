@@ -11,6 +11,11 @@ loadEnvFile(SCMS_ROOT . '/.env');
 
 date_default_timezone_set(env('APP_TIMEZONE', 'UTC'));
 
+if (PHP_SAPI !== 'cli' && strtolower(env('APP_ENV', 'production')) === 'production') {
+    ini_set('display_errors', '0');
+    ini_set('log_errors', '1');
+}
+
 /**
  * Dynamically detects the base URL path for the application so links work
  * seamlessly whether served at http://localhost/smart-campus, http://localhost:8000,

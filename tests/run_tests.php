@@ -181,7 +181,7 @@ function httpCall(string $url, string $method = 'GET', array $postData = [], str
     $headerSize = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
     $headers = substr((string) $resp, 0, $headerSize);
     $body = substr((string) $resp, $headerSize);
-    curl_close($ch);
+    unset($ch);
     preg_match('/^Location:\s*(.+)$/mi', $headers, $locMatch);
     return ['status' => $status, 'headers' => $headers, 'body' => $body, 'location' => trim($locMatch[1] ?? '')];
 }

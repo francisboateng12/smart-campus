@@ -190,7 +190,7 @@ final class Mailer
             $resp = curl_exec($ch);
             $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
             $curlErr = curl_error($ch);
-            curl_close($ch);
+            unset($ch);
 
             if ($resp !== false && $code >= 200 && $code < 300) {
                 return ['ok' => true, 'error' => ''];
