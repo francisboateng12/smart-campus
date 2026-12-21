@@ -75,6 +75,7 @@ final class TwoFactorService
             'transport' => $mailResult['transport'],
             'expires_at' => $expiresAt,
             'cooldown_seconds' => $cooldownSeconds,
+            'otp_plain' => $otp,
         ];
     }
 

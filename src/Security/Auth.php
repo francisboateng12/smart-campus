@@ -111,6 +111,7 @@ final class Auth
             $_SESSION['pending_2fa_user_id'],
             $_SESSION['pending_2fa_purpose'],
             $_SESSION['pending_2fa_email'],
+            $_SESSION['pending_2fa_demo_code'],
             $_SESSION['webauthn_auth_challenge']
         );
         self::$cachedUser = null;

@@ -55,6 +55,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $_SESSION['pending_2fa_purpose'] = 'login';
                 $_SESSION['pending_2fa_email'] = (string) $user['email'];
                 $_SESSION['pending_2fa_transport'] = $otpResult['transport'] ?? 'smtp';
+                if (envBool('OTP_DEMO_AUTO_DISPLAY', false) && !empty($otpResult['otp_plain'])) {
+                    $_SESSION['pending_2fa_demo_code'] = (string) $otpResult['otp_plain'];
+                } else {
+                    unset($_SESSION['pending_2fa_demo_code']);
+                }
 
                 AuditLogger::logAudit(
                     $pdo,

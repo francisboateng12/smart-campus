@@ -56,13 +56,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             if ($resend['ok']) {
                 $infoMsg = 'A fresh 6-digit verification code has been sent to your email.';
                 $_SESSION['pending_2fa_transport'] = $resend['transport'] ?? 'smtp';
+                if (envBool('OTP_DEMO_AUTO_DISPLAY', false) && !empty($resend['otp_plain'])) {
+                    $_SESSION['pending_2fa_demo_code'] = (string) $resend['otp_plain'];
+                }
                 AuditLogger::logAudit($pdo, $pendingUserId, $pendingUser['role'], 'auth.2fa_resent', 'user', (string) $pendingUserId, 'User requested a new Email 2FA code.', 'info');
             } else {
                 $error = $resend['error'] ?? 'Could not resend verification code.';
             }
         }
     } elseif ($action === 'cancel') {
-        unset($_SESSION['pending_2fa_user_id'], $_SESSION['pending_2fa_purpose'], $_SESSION['pending_2fa_email']);
+        unset($_SESSION['pending_2fa_user_id'], $_SESSION['pending_2fa_purpose'], $_SESSION['pending_2fa_email'], $_SESSION['pending_2fa_demo_code']);
         redirect('/login.php');
     } else {
         $code = (string) ($_POST['code'] ?? '');
@@ -92,6 +95,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 $status = TwoFactorService::getStatus($pdo, $pendingUserId, 'login');
 $maskedEmail = preg_replace('/(^.).*(@.*$)/', '$1***$2', (string) $pendingUser['email']);
 $transport = $_SESSION['pending_2fa_transport'] ?? 'smtp';
+$demoOtp = (envBool('OTP_DEMO_AUTO_DISPLAY', false) && !empty($_SESSION['pending_2fa_demo_code']) && $status['active'])
+    ? (string) $_SESSION['pending_2fa_demo_code']
+    : '';
 
 $pageTitle = 'Two-Factor Verification';
 include __DIR__ . '/includes/header.php';
@@ -113,6 +119,21 @@ include __DIR__ . '/includes/header.php';
         <?php endif; ?>
         <?php if ($infoMsg !== ''): ?>
             <div class="alert alert-success small"><?= e($infoMsg) ?></div>
+        <?php endif; ?>
+
+        <?php if ($demoOtp !== ''): ?>
+            <div class="alert alert-primary border border-primary-subtle shadow-sm mb-3" role="alert">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="small fw-bold text-primary"><i class="bi bi-bell-fill me-1"></i> Instant 2FA Verification Code</span>
+                    <button type="button" class="btn btn-primary btn-sm py-0 px-2" id="fillDemoOtpBtn">Auto-Fill</button>
+                </div>
+                <div class="text-center py-2 bg-white rounded border my-2">
+                    <span class="fs-3 fw-bold font-mono text-primary" style="letter-spacing: 0.35em;" id="demoOtpValue"><?= e($demoOtp) ?></span>
+                </div>
+                <div class="text-muted" style="font-size: 0.75rem;">
+                    Displayed on-screen for instant verification (also emailed to <?= e((string) $maskedEmail) ?>).
+                </div>
+            </div>
         <?php endif; ?>
 
         <?php if ($transport === 'dev_log_fallback' && env('APP_ENV', 'production') === 'development'): ?>
@@ -195,6 +216,16 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     tick();
     setInterval(tick, 1000);
+
+    const fillBtn = document.getElementById('fillDemoOtpBtn');
+    const demoVal = document.getElementById('demoOtpValue');
+    const codeInput = document.getElementById('code');
+    if (fillBtn && demoVal && codeInput) {
+        fillBtn.addEventListener('click', () => {
+            codeInput.value = demoVal.textContent.trim();
+            codeInput.focus();
+        });
+    }
 });
 </script>
 HTML;
